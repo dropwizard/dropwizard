@@ -51,25 +51,25 @@
         <jdbi3.version>3.54.0</jdbi3.version>
         <jersey.version>3.1.12</jersey.version>
         <jetty-setuid-jna.version>2.0.3</jetty-setuid-jna.version>
-        <jetty.version>12.1.14</jetty.version>
+        <jetty.version>12.1.15</jetty.version>
         <jspecify.version>1.0.1</jspecify.version>
         <liquibase-core.version>4.33.0</liquibase-core.version>
         <liquibase-slf4j.version>5.1.0</liquibase-slf4j.version>
         <logback-throttling-appender.version>1.5.3</logback-throttling-appender.version>
         <logback.version>1.5.38</logback.version>
-        <logback.access.version>2.0.15</logback.access.version>
+        <logback.access.version>2.0.16</logback.access.version>
         <metrics4.version>4.2.40</metrics4.version>
         <mustache-compiler.version>0.9.14</mustache-compiler.version>
-        <nullaway.version>0.14.3</nullaway.version>
+        <nullaway.version>0.14.4</nullaway.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <tomcat-jdbc.version>11.0.27</tomcat-jdbc.version>
+        <tomcat-jdbc.version>11.0.29</tomcat-jdbc.version>
 
         <!-- Test dependencies -->
         <assertj.version>3.27.7</assertj.version>
         <awaitility.version>4.3.0</awaitility.version>
         <bcprov-jdk18on.version>1.86</bcprov-jdk18on.version>
         <h2.version>2.4.240</h2.version>
-        <junit5.version>5.14.4</junit5.version>
+        <junit5.version>5.14.5</junit5.version>
         <mockito.version>5.23.0</mockito.version>
 
         <!-- Plugin versions -->
