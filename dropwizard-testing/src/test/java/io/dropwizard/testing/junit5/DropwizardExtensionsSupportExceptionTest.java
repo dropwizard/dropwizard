@@ -7,7 +7,9 @@ import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptio
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.PerClassInstanceAfterThrowsSubTest;
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.PerClassNestedTestThrowsSubTest;
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.PerClassTestMethodThrowsSubTest;
+import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.PerClassInstanceBeforeThrowsSubTest;
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.StaticAfterThrowsSubTest;
+import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.StaticMiddleBeforeThrowsSubTest;
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.TestMethodThrowsAssertionErrorSubTest;
 import io.dropwizard.testing.junit5.fixtures.DropwizardExtensionsSupportExceptionTestFixture.TestMethodThrowsSubTest;
 import org.junit.jupiter.api.Test;
@@ -223,5 +225,41 @@ class DropwizardExtensionsSupportExceptionTest {
         //    Static before() at beforeAll, test body, static after() at afterAll (and threw).
         assertThat(StaticAfterThrowsSubTest.log)
             .containsExactly("before:A", "test-body", "after:A");
+    }
+
+    @Test
+    void staticFields_whenMiddleBeforeThrows_afterIsOnlyCalledOnceOnTheRolledBackField() {
+        StaticMiddleBeforeThrowsSubTest.log.clear();
+
+        // when
+        final EngineExecutionResults results = engine()
+            .selectors(selectClass(StaticMiddleBeforeThrowsSubTest.class))
+            .execute();
+
+        // then
+        results.containerEvents()
+            .assertStatistics(stats -> stats.failed(1));
+        //    A is rolled back by beforeAll; afterAll must not call after() again on A, nor on B (failed) or C
+        //    (never started).
+        assertThat(StaticMiddleBeforeThrowsSubTest.log)
+            .containsExactly("before:A", "before:B", "after:A");
+    }
+
+    @Test
+    void perClass_whenInstanceBeforeThrows_afterIsNotCalledOnFailedField() {
+        PerClassInstanceBeforeThrowsSubTest.log.clear();
+
+        // when
+        final EngineExecutionResults results = engine()
+            .selectors(selectClass(PerClassInstanceBeforeThrowsSubTest.class))
+            .execute();
+
+        // then
+        results.containerEvents()
+            .assertStatistics(stats -> stats.failed(1));
+        //    The static field started and stays up (its beforeAll step succeeded) so afterAll tears it down once.
+        //    The instance field failed in before() and must not get after().
+        assertThat(PerClassInstanceBeforeThrowsSubTest.log)
+            .containsExactly("before:static", "before:instance", "after:static");
     }
 }

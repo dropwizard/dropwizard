@@ -208,4 +208,42 @@ public class DropwizardExtensionsSupportExceptionTestFixture {
             log.add("test-body");
         }
     }
+
+    @Disabled("test-kit fixture: executed indirectly via EngineTestKit")
+    @ExtendWith(DropwizardExtensionsSupport.class)
+    public static class StaticMiddleBeforeThrowsSubTest {
+        public static final List<String> log = new ArrayList<>();
+
+        private static final RecordingTestExtension a = new RecordingTestExtension("A", log);
+        private static final ThrowingTestExtension b = new ThrowingTestExtension(
+            "B",
+            log,
+            true,   // throwOnBefore
+            false); // throwOnAfter
+        private static final RecordingTestExtension c = new RecordingTestExtension("C", log);
+
+        @Test
+        void test() {
+            log.add("test-body");
+        }
+    }
+
+    @Disabled("test-kit fixture: executed indirectly via EngineTestKit")
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @ExtendWith(DropwizardExtensionsSupport.class)
+    public static class PerClassInstanceBeforeThrowsSubTest {
+        public static final List<String> log = new ArrayList<>();
+
+        private static final RecordingTestExtension staticExt = new RecordingTestExtension("static", log);
+        private final ThrowingTestExtension instanceExt = new ThrowingTestExtension(
+            "instance",
+            log,
+            true,   // throwOnBefore
+            false); // throwOnAfter
+
+        @Test
+        void test() {
+            log.add("test-body");
+        }
+    }
 }
