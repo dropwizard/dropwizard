@@ -261,4 +261,5 @@ class DropwizardExtensionsSupportExceptionTest {
         //    The instance field failed in before() and must not get after().
         assertThat(PerClassInstanceBeforeThrowsSubTest.log)
             .containsExactly("before:static", "before:instance", "after:static");
-    }}
+    }
+}
