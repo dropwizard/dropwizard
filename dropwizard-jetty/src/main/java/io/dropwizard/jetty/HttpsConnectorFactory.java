@@ -828,8 +828,13 @@ public class HttpsConnectorFactory extends HttpConnectorFactory {
         factory.setValidateCerts(validateCerts);
         // Jetty only applies crlPath, enableCRLDP and enableOCSP when peer certificates are validated,
         // so configuring any of them has to turn validation on or revoked client certificates are accepted.
-        factory.setValidatePeerCerts(validatePeers || crlPath != null
-            || Boolean.TRUE.equals(enableCRLDP) || Boolean.TRUE.equals(enableOCSP));
+        final boolean revocationConfigured = crlPath != null
+            || Boolean.TRUE.equals(enableCRLDP) || Boolean.TRUE.equals(enableOCSP);
+        if (revocationConfigured && !validatePeers) {
+            LOGGER.warn("Enabling validatePeers because a certificate revocation source is configured; " +
+                "Jetty ignores crlPath, enableCRLDP and enableOCSP when peer certificates are not validated");
+        }
+        factory.setValidatePeerCerts(validatePeers || revocationConfigured);
 
         if (supportedProtocols != null) {
             factory.setIncludeProtocols(supportedProtocols.toArray(new String[0]));
