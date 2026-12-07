@@ -1920,8 +1920,8 @@ How it's glued together
 =======================
 
 When your application starts up, it will spin up a Jetty HTTP server, see ``DefaultServerFactory``.
-This server will have two handlers, one for your application port and the other for your admin port.
-The admin handler creates and registers the ``AdminServlet``. This has a handle to all of the
+This server will have two handlers, one for your application port and the other for your admin port (bound to loopback
+by default). The admin handler creates and registers the ``AdminServlet``. This has a handle to all of the
 application healthchecks and metrics via the ServletContext.
 
 The application port has an HttpServlet as well, this is composed of ``DropwizardResourceConfig``,

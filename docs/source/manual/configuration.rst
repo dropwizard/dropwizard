@@ -216,27 +216,36 @@ Extends the attributes that are available to :ref:`all servers <man-configuratio
       adminConnectors:
         - type: http
           port: 8081
+          bindHost: 127.0.0.1 # only bind to loopback
         - type: https
           port: 8444
+          bindHost: 127.0.0.1 # only bind to loopback
           keyStorePath: example.keystore
           keyStorePassword: example
           validateCerts: false
 
 
-=========================  =======================   =====================================================================
-Name                       Default                   Description
-=========================  =======================   =====================================================================
-applicationConnectors      An `HTTP connector`_      A set of :ref:`connectors <man-configuration-connectors>` which will
-                           listening on port 8080.   handle application requests.
-adminConnectors            An `HTTP connector`_      An `HTTP connector`_ listening on port 8081.
-                           listening on port 8081.   A set of :ref:`connectors <man-configuration-connectors>` which will
-                                                     handle admin requests.
-adminMinThreads            1                         The minimum number of threads to use for admin requests.
-adminMaxThreads            64                        The maximum number of threads to use for admin requests.
-enableAdminVirtualThreads  false                     Whether to use virtual threads for the admin connectors.
-adminContextPath           /                         The context path of the admin servlets, including metrics and tasks.
-applicationContextPath     /                         The context path of the application servlets, including Jersey.
-=========================  =======================   =====================================================================
+=========================  ========================   =====================================================================
+Name                       Default                    Description
+=========================  ========================   =====================================================================
+applicationConnectors      An `HTTP connector`_,      A set of :ref:`connectors <man-configuration-connectors>` which will
+                           bound to all interfaces,
+                           listening on port 8080.    handle application requests.
+adminConnectors            An `HTTP connector`_,      A set of :ref:`connectors <man-configuration-connectors>` which will
+                           bound to 127.0.0.1,        handle admin requests.
+                           listening on port 8081.
+adminMinThreads            1                          The minimum number of threads to use for admin requests.
+adminMaxThreads            64                         The maximum number of threads to use for admin requests.
+enableAdminVirtualThreads  false                      Whether to use virtual threads for the admin connectors.
+adminContextPath           /                          The context path of the admin servlets, including metrics and tasks.
+applicationContextPath     /                          The context path of the application servlets, including Jersey.
+=========================  ========================   =====================================================================
+
+.. caution::
+
+    No authentication support is provided out of the box for admin connectors. It is recommended to configure ``bindHost: 127.0.0.1``
+    for every connector in ``adminConnectors`` unless you have otherwise secured the port(s).
+
 
 .. _`HTTP connector`:  https://github.com/dropwizard/dropwizard/blob/master/dropwizard-jetty/src/main/java/io/dropwizard/jetty/HttpConnectorFactory.java
 

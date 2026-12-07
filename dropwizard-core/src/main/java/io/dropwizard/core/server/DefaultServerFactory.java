@@ -247,6 +247,12 @@ public class DefaultServerFactory extends AbstractServerFactory {
 
         final List<Connector> connectors = new ArrayList<>();
         for (ConnectorFactory factory : adminConnectors) {
+            // default http-based admin connectors to bind to 127.0.0.1
+            if (factory instanceof HttpConnectorFactory httpFactory) {
+                if (httpFactory.getBindHost() == null) {
+                    httpFactory.setBindHost("127.0.0.1");
+                }
+            }
             final Connector connector = factory.build(server, metricRegistry, "admin", threadPool);
             if (connector instanceof ContainerLifeCycle) {
                 connector.unmanage(threadPool);
