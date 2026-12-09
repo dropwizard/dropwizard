@@ -22,6 +22,7 @@ import org.eclipse.jetty.server.AbstractNetworkConnector;
 import org.eclipse.jetty.server.Connector;
 import org.eclipse.jetty.server.NetworkConnector;
 import org.eclipse.jetty.server.Server;
+import org.eclipse.jetty.server.ServerConnector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,8 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -41,13 +44,15 @@ import static com.codahale.metrics.annotation.ResponseMeteredLevel.ALL;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DefaultServerFactoryTest {
+    private static final String DEFAULT_ADMIN_LOOPBACK_ADDRESS = "127.0.0.1";
     private final Environment environment = new Environment("test");
     private DefaultServerFactory http;
+    private ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() throws Exception {
 
-        final ObjectMapper objectMapper = Jackson.newObjectMapper();
+        objectMapper = Jackson.newObjectMapper();
         objectMapper.getSubtypeResolver().registerSubtypes(ConsoleAppenderFactory.class,
                                                            FileAppenderFactory.class,
                                                            SyslogAppenderFactory.class,
@@ -57,6 +62,47 @@ class DefaultServerFactoryTest {
                                               BaseValidator.newValidator(),
                                               objectMapper, "dw")
                 .build(new ResourceConfigurationSourceProvider(), "yaml/server.yml");
+    }
+
+    @Test
+    void adminConnectorDefaultsForUnconfiguredAdmin() {
+        Server server = http.build(environment);
+        List<ServerConnector> adminConnectors = new ArrayList<>();
+        for (Connector connector : server.getConnectors()) {
+            if (connector instanceof ServerConnector serverConnector) {
+                if (connector.getName().equals("admin")) {
+                    adminConnectors.add(serverConnector);
+                }
+            }
+        }
+
+        assertThat(adminConnectors).hasSize(1);
+        assertThat(adminConnectors.get(0).getHost()).isEqualTo(DEFAULT_ADMIN_LOOPBACK_ADDRESS);
+        assertThat(adminConnectors.get(0).getPort()).isEqualTo(8081);
+    }
+
+    @Test
+    void bindHostDefaultsForConfiguredAdminConnectors() throws Exception {
+        http = new YamlConfigurationFactory<>(DefaultServerFactory.class,
+            BaseValidator.newValidator(),
+            objectMapper, "dw")
+            .build(new ResourceConfigurationSourceProvider(), "yaml/server-with-admin-connectors.yml");
+
+        Server server = http.build(environment);
+        List<ServerConnector> adminConnectors = new ArrayList<>();
+        for (Connector connector : server.getConnectors()) {
+            if (connector instanceof ServerConnector serverConnector) {
+                if (connector.getName().equals("admin")) {
+                    adminConnectors.add(serverConnector);
+                }
+            }
+        }
+
+        // first admin connector doesn't set `bindHost`, so should receive the default
+        // second admin connector explicitly sets `bindHost` to "localhost", so should not be overridden
+        assertThat(adminConnectors).hasSize(2);
+        assertThat(adminConnectors.get(0).getHost()).isEqualTo(DEFAULT_ADMIN_LOOPBACK_ADDRESS);
+        assertThat(adminConnectors.get(1).getHost()).isEqualTo("localhost");
     }
 
     @Test

@@ -1,0 +1,33 @@
+---
+requestLog:
+  appenders:
+    - type: console
+    - type: file
+      currentLogFilename: ./logs/requests.log
+      archivedLogFilenamePattern: ./logs/requests-%d.log.gz
+      archivedFileCount: 5
+responseMeteredLevel: ALL
+metricPrefix: jetty
+gzip:
+  enabled: false
+applicationConnectors:
+  - type: http
+    port: 0
+    bindHost: localhost
+    acceptorThreads: 2
+    acceptQueueSize: 100
+    reuseAddress: false
+    useServerHeader: true
+    useDateHeader: false
+    useForwardedHeaders: false
+adminConnectors:
+  - type: http
+    port: 0
+  - type: http
+    port: 0
+    bindHost: localhost
+minThreads: 89
+maxThreads: 101
+applicationContextPath: /app
+adminContextPath: /admin
+registerDefaultExceptionMappers: true

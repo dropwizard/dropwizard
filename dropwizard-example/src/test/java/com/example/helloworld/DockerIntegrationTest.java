@@ -137,7 +137,7 @@ class DockerIntegrationTest {
                 "Started application@",
                 "0.0.0.0:" + APP.getLocalPort(),
                 "Started admin@",
-                "0.0.0.0:" + APP.getAdminPort())
+                "127.0.0.1:" + APP.getAdminPort())
             .doesNotContain("ERROR", "FATAL");
     }
 
