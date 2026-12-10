@@ -219,15 +219,17 @@ public class DropwizardExtensionsSupport
 
     private List<InstanceAndField> invokeBeforeAll(List<Field> fields, @Nullable Object testInstance)
         throws Exception {
-        List<Field> successfulFields = new ArrayList<>();
+        List<InstanceAndField> successfulBeforeInstances = new ArrayList<>();
         for (Field field : fields) {
             try {
                 getDropwizardExtension(field, testInstance).before();
-                successfulFields.add(field);
+                successfulBeforeInstances.add(new InstanceAndField(testInstance, field));
             } catch (Throwable primary) {
-                for (int i = successfulFields.size() - 1; i >= 0; i--) {
+                // Rollback: after() on the pairs that already succeeded, in reverse.
+                for (int i = successfulBeforeInstances.size() - 1; i >= 0; i--) {
+                    InstanceAndField iaf = successfulBeforeInstances.get(i);
                     try {
-                        getDropwizardExtension(successfulFields.get(i), testInstance).after();
+                        getDropwizardExtension(iaf.field(), iaf.instance()).after();
                     } catch (Throwable rollback) {
                         primary.addSuppressed(rollback);
                     }
@@ -238,11 +240,7 @@ public class DropwizardExtensionsSupport
                 throw new Exception(primary);
             }
         }
-        List<InstanceAndField> result = new ArrayList<>(successfulFields.size());
-        for (Field field : successfulFields) {
-            result.add(new InstanceAndField(testInstance, field));
-        }
-        return result;
+        return successfulBeforeInstances;
     }
 
     // Best-effort teardown: invoke after() on every pair in list order, aggregating any exceptions via addSuppressed.
