@@ -58,8 +58,12 @@ public class DropwizardExtensionsSupport
 
         // Keys within NAMESPACE:
         //   String SUCCEEDED_BEFORE_INSTANCES_KEY -> List<InstanceAndField>  (method-scoped: context.getStore)
+        //   String SUCCEEDED_BEFORE_ALL_INSTANCES_KEY -> List<InstanceAndField>  (class-scoped: context.getStore)
         //   Class<?> testClass                    -> Boolean isPerClass      (root-scoped: context.getRoot().getStore)
         private static final String SUCCEEDED_BEFORE_INSTANCES_KEY = "succeededBeforeInstances";
+        // Separate key from the method-scoped one: store lookups fall through to parent contexts, so sharing a key
+        // would let afterEach see the class-scoped list when its own beforeEach never stored one.
+        private static final String SUCCEEDED_BEFORE_ALL_INSTANCES_KEY = "succeededBeforeAllInstances";
 
         static void putBeforeInstanceList(ExtensionContext context, List<InstanceAndField> list) {
             context.getStore(NAMESPACE)
@@ -71,6 +75,18 @@ public class DropwizardExtensionsSupport
         static List<InstanceAndField> getBeforeInstancesList(ExtensionContext context) {
             return (List<InstanceAndField>) context.getStore(NAMESPACE)
                 .get(SUCCEEDED_BEFORE_INSTANCES_KEY, List.class);
+        }
+
+        static void putBeforeAllInstanceList(ExtensionContext context, List<InstanceAndField> list) {
+            context.getStore(NAMESPACE)
+                .put(SUCCEEDED_BEFORE_ALL_INSTANCES_KEY, list);
+        }
+
+        @Nullable
+        @SuppressWarnings("unchecked")
+        static List<InstanceAndField> getBeforeAllInstancesList(ExtensionContext context) {
+            return (List<InstanceAndField>) context.getStore(NAMESPACE)
+                .get(SUCCEEDED_BEFORE_ALL_INSTANCES_KEY, List.class);
         }
 
         static void putClassLifecycle(ExtensionContext context, Class<?> classKey, boolean isPerClass) {
@@ -97,32 +113,31 @@ public class DropwizardExtensionsSupport
         ExtensionContextUtil.putClassLifecycle(context, context.getRequiredTestClass(), isPerClass(context));
 
         // Static fields always fire at beforeAll (their natural class-level scope).
-        invokeBeforeAll(
+        // Record the fields whose before() succeeded so afterAll never calls after() on fields that failed, were
+        // rolled back or never started. JUnit fires afterAll even when beforeAll threw.
+        List<InstanceAndField> succeeded = new ArrayList<>();
+        ExtensionContextUtil.putBeforeAllInstanceList(context, succeeded);
+        succeeded.addAll(invokeBeforeAll(
             collectStaticFields(context.getRequiredTestClass()),
-            null);  // testInstance=null
+            null));  // testInstance=null
         // Non-static fields fire only under PER_CLASS.
         if (isPerClass(context)) {
             Object testInstance = context.getRequiredTestInstance();
-            invokeBeforeAll(collectInstanceFields(testInstance.getClass()), testInstance);
+            succeeded.addAll(invokeBeforeAll(collectInstanceFields(testInstance.getClass()), testInstance));
         }
     }
 
     @Override
     public void afterAll(ExtensionContext context) throws Exception {
-        // Assemble the full teardown list in the order after() calls should fire: PER_CLASS instance fields first
-        // (reversed for setup/teardown symmetry), then static fields (also reversed). Building one list lets us share
-        // invocation + error-aggregation logic with afterEach.
-        List<InstanceAndField> teardown = new ArrayList<>();
-        if (isPerClass(context)) {
-            Object testInstance = context.getRequiredTestInstance();
-            for (Field f : copyAndReverse(collectInstanceFields(testInstance.getClass()))) {
-                teardown.add(new InstanceAndField(testInstance, f));
-            }
+        // Tear down only the fields whose before() succeeded in beforeAll, in reverse order for setup/teardown
+        // symmetry (PER_CLASS instance fields first, then static fields). Sharing invokeAfter with afterEach also
+        // shares its error aggregation.
+        final List<InstanceAndField> successfulBeforeInstances = ExtensionContextUtil.getBeforeAllInstancesList(context);
+        if (successfulBeforeInstances == null) {
+            // beforeAll didn't run - nothing to clean up.
+            return;
         }
-        for (Field f : copyAndReverse(collectStaticFields(context.getRequiredTestClass()))) {
-            teardown.add(new InstanceAndField(null, f));
-        }
-        invokeAfter(teardown);
+        invokeAfter(copyAndReverse(successfulBeforeInstances));
     }
 
     @Override
@@ -202,16 +217,19 @@ public class DropwizardExtensionsSupport
         return successfulBeforeInstances;
     }
 
-    private void invokeBeforeAll(List<Field> fields, @Nullable Object testInstance) throws Exception {
-        List<Field> successfulFields = new ArrayList<>();
+    private List<InstanceAndField> invokeBeforeAll(List<Field> fields, @Nullable Object testInstance)
+        throws Exception {
+        List<InstanceAndField> successfulBeforeInstances = new ArrayList<>();
         for (Field field : fields) {
             try {
                 getDropwizardExtension(field, testInstance).before();
-                successfulFields.add(field);
+                successfulBeforeInstances.add(new InstanceAndField(testInstance, field));
             } catch (Throwable primary) {
-                for (int i = successfulFields.size() - 1; i >= 0; i--) {
+                // Rollback: after() on the pairs that already succeeded, in reverse.
+                for (int i = successfulBeforeInstances.size() - 1; i >= 0; i--) {
+                    InstanceAndField iaf = successfulBeforeInstances.get(i);
                     try {
-                        getDropwizardExtension(successfulFields.get(i), testInstance).after();
+                        getDropwizardExtension(iaf.field(), iaf.instance()).after();
                     } catch (Throwable rollback) {
                         primary.addSuppressed(rollback);
                     }
@@ -222,6 +240,7 @@ public class DropwizardExtensionsSupport
                 throw new Exception(primary);
             }
         }
+        return successfulBeforeInstances;
     }
 
     // Best-effort teardown: invoke after() on every pair in list order, aggregating any exceptions via addSuppressed.
