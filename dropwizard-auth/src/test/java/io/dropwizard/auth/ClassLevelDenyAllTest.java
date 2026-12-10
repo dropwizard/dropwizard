@@ -53,21 +53,21 @@ class ClassLevelDenyAllTest extends JerseyTest {
         @GET
         @Path("auth-parameter")
         public String authParameter(@Auth Principal principal) {
-            return "reached";
+            return "reached by '" + principal.getName() + "'";
         }
 
         @PermitAll
         @GET
         @Path("permit-all")
         public String permitAll(@Auth Principal principal) {
-            return "reached";
+            return "reached by '" + principal.getName() + "'";
         }
 
         @RolesAllowed(ADMIN_ROLE)
         @GET
         @Path("roles-allowed")
         public String rolesAllowed(@Auth Principal principal) {
-            return "reached";
+            return "reached by '" + principal.getName() + "'";
         }
     }
 

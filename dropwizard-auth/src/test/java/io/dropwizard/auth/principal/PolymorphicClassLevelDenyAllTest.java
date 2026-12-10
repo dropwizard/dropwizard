@@ -53,14 +53,14 @@ class PolymorphicClassLevelDenyAllTest extends JerseyTest {
         @GET
         @Path("auth-parameter")
         public String authParameter(@Auth JsonPrincipal principal) {
-            return "reached";
+            return "reached by '" + principal.getName() + "'";
         }
 
         @PermitAll
         @GET
         @Path("permit-all")
         public String permitAll(@Auth JsonPrincipal principal) {
-            return "reached";
+            return "reached by '" + principal.getName() + "'";
         }
     }
 
