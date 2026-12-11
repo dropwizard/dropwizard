@@ -4,10 +4,16 @@ import io.dropwizard.testing.junit5.helper.CallbackVerifyingTestExtension;
 import io.dropwizard.testing.junit5.helper.CallbackVerifyingTestExtension.DelayedAssertionsTest;
 import io.dropwizard.testing.junit5.helper.CallbackVerifyingTestExtension.Invokable;
 import io.dropwizard.testing.junit5.helper.CountingTestExtension;
+import io.dropwizard.testing.junit5.helper.RecordingTestExtension;
+import org.junit.jupiter.api.ClassOrderer;
+import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestClassOrder;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
@@ -543,7 +549,7 @@ class DropwizardExtensionsSupportPerClassParentHasExtensionNoOpWrapperTest {
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(CallbackVerifyingTestExtension.class)
 @ExtendWith(DropwizardExtensionsSupport.class)
-class DropwizardExtensionsSupportPerClassMixedLifecycleTest implements DelayedAssertionsTest {
+class DropwizardExtensionsSupportPerClassMixedLifecycleInnerPerMethodTest implements DelayedAssertionsTest {
     private final CountingTestExtension outerExtension = new CountingTestExtension();
     private final List<Invokable> delayedAssertions = new ArrayList<>();
 
@@ -623,6 +629,105 @@ class DropwizardExtensionsSupportPerClassMixedLifecycleTest implements DelayedAs
                 assertThat(outerExtension.getAfterInvocations())
                     .isEqualTo(0);
             });
+        }
+    }
+}
+
+// Mixed lifecycle: outer PER_METHOD (implicit), inner PER_CLASS.
+// Note: JUnit rules 'auto-promote' the outer class to PER_CLASS for the life of the INNER class, but then give
+//       PER_METHOD behavior for any outer test methods.
+//
+@SuppressWarnings("unused")
+//implicit: @TestInstance(TestInstance.Lifecycle.PER_METHOD)
+@ExtendWith(CallbackVerifyingTestExtension.class)
+@ExtendWith(DropwizardExtensionsSupport.class)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@TestClassOrder(ClassOrderer.OrderAnnotation.class)
+class DropwizardExtensionsSupportPerClassMixedLifecycleInnerPerClassTest implements DelayedAssertionsTest {
+    private static final List<String> log = new ArrayList<>();
+    private final RecordingTestExtension outer = new RecordingTestExtension("outer", log);
+
+    @Override
+    public List<Invokable> getDelayedAssertions() {
+        return List.of();
+    }
+
+    public static List<Invokable> staticClassLevelDelayedAssertions() {
+        return List.of(() -> {
+            // when
+            //    (the whole outer test class has completed and DropwizardExtensionsSupport.afterAll has fired)
+            // then
+            //    we saw per-method behavior for the outer 2 test methods, and per-class behavior in the outer for the
+            //    inner class methods.
+            //    (JUnit guarantees outer methods execute first before inner nested test methods)
+            assertThat(log)
+                .containsExactly(
+                    "before:outer", "test1:outer", "after:outer",
+                    "before:outer", "test2:outer", "after:outer",
+                    "before:outer", "before:inner1", "test1:inner1", "test2:inner1", "after:inner1", "after:outer",
+                    "before:outer", "before:inner2", "test1:inner2", "test2:inner2", "after:inner2", "after:outer");
+        });
+    }
+
+    @Test
+    @Order(1)
+    public void test1() {
+        log.add("test1:outer");
+    }
+
+    @Test
+    @Order(2)
+    public void test2() {
+        log.add("test2:outer");
+    }
+
+    @Nested
+    @Order(1)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class Inner1 implements DelayedAssertionsTest {
+        private final RecordingTestExtension inner = new RecordingTestExtension("inner1", log);
+
+        @Override
+        public List<Invokable> getDelayedAssertions() {
+            return List.of();
+        }
+
+        @Test
+        @Order(1)
+        void test1() {
+            log.add("test1:inner1");
+        }
+
+        @Test
+        @Order(2)
+        void test2() {
+            log.add("test2:inner1");
+        }
+    }
+
+    @Nested
+    @Order(2)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class Inner2 implements DelayedAssertionsTest {
+        private final RecordingTestExtension inner = new RecordingTestExtension("inner2", log);
+
+        @Override
+        public List<Invokable> getDelayedAssertions() {
+            return List.of();
+        }
+
+        @Test
+        @Order(1)
+        void test1() {
+            log.add("test1:inner2");
+        }
+
+        @Test
+        @Order(2)
+        void test2() {
+            log.add("test2:inner2");
         }
     }
 }

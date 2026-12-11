@@ -15,7 +15,6 @@ import org.junit.platform.commons.support.ReflectionSupport;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -59,7 +58,6 @@ public class DropwizardExtensionsSupport
         // Keys within NAMESPACE:
         //   String SUCCEEDED_BEFORE_INSTANCES_KEY -> List<InstanceAndField>  (method-scoped: context.getStore)
         //   String SUCCEEDED_BEFORE_ALL_INSTANCES_KEY -> List<InstanceAndField>  (class-scoped: context.getStore)
-        //   Class<?> testClass                    -> Boolean isPerClass      (root-scoped: context.getRoot().getStore)
         private static final String SUCCEEDED_BEFORE_INSTANCES_KEY = "succeededBeforeInstances";
         // Separate key from the method-scoped one: store lookups fall through to parent contexts, so sharing a key
         // would let afterEach see the class-scoped list when its own beforeEach never stored one.
@@ -89,17 +87,6 @@ public class DropwizardExtensionsSupport
                 .get(SUCCEEDED_BEFORE_ALL_INSTANCES_KEY, List.class);
         }
 
-        static void putClassLifecycle(ExtensionContext context, Class<?> classKey, boolean isPerClass) {
-            context.getRoot().getStore(NAMESPACE)
-                .put(classKey, isPerClass);
-        }
-
-        @Nullable
-        static Boolean getClassLifecycle(ExtensionContext context, Class<?> classKey) {
-            return context.getRoot().getStore(NAMESPACE)
-                .get(classKey, Boolean.class);
-        }
-
         private ExtensionContextUtil() {
             // prevent construction
         }
@@ -107,11 +94,6 @@ public class DropwizardExtensionsSupport
 
     @Override
     public void beforeAll(ExtensionContext context) throws Exception {
-        // Record the lifecycle for this class so beforeEach's enclosing-instance walk can look it up consistently.
-        // We learn whether PER_CLASS lifecycle applies from JUnit since its rules are more complex than just
-        // inspecting attached annotations via reflection.
-        ExtensionContextUtil.putClassLifecycle(context, context.getRequiredTestClass(), isPerClass(context));
-
         // Static fields always fire at beforeAll (their natural class-level scope).
         // Record the fields whose before() succeeded so afterAll never calls after() on fields that failed, were
         // rolled back or never started. JUnit fires afterAll even when beforeAll threw.
@@ -120,10 +102,20 @@ public class DropwizardExtensionsSupport
         succeeded.addAll(invokeBeforeAll(
             collectStaticFields(context.getRequiredTestClass()),
             null));  // testInstance=null
-        // Non-static fields fire only under PER_CLASS.
-        if (isPerClass(context)) {
-            Object testInstance = context.getRequiredTestInstance();
-            succeeded.addAll(invokeBeforeAll(collectInstanceFields(testInstance.getClass()), testInstance));
+
+        // Non-static fields fire here only if this class is PER_CLASS. The current (innermost) test instance's fields
+        // are always fired. In addition, when a PER_CLASS nested class is hosted by a PER_METHOD enclosing class,
+        // JUnit promotes that enclosing instance to PER_CLASS semantics for this scope; it is held live across every
+        // test method in the inner class. We detect that by iterating the full instance chain in getTestInstances()
+        // (outermost-first) and also firing any enclosing instance whose own class is NOT declared PER_CLASS. A
+        // PER_CLASS-declared enclosing class is skipped here because its own beforeAll already fired its fields.
+        if (isDeclaredPerClass(context)) {
+            Class<?> currentClass = context.getRequiredTestClass();
+            for (Object instance : context.getRequiredTestInstances().getAllInstances()) {
+                if (instance.getClass() == currentClass || !isDeclaredPerClass(context, instance.getClass())) {
+                    succeeded.addAll(invokeBeforeAll(collectInstanceFields(instance.getClass()), instance));
+                }
+            }
         }
     }
 
@@ -144,11 +136,10 @@ public class DropwizardExtensionsSupport
     public void beforeEach(ExtensionContext context) throws Exception {
         // Non-static fields fire here only under PER_METHOD. Also walk enclosing classes so nested tests can
         // reach outer-class non-static fields (see #2906, #4205).
-        if (isPerClass(context)) {
+        if (isDeclaredPerClass(context)) {
             return;
         }
-        Object testInstance = context.getRequiredTestInstance();
-        List<InstanceAndField> successfulBeforeInstances = invokeBeforeEachWithEnclosingWalk(testInstance, context);
+        List<InstanceAndField> successfulBeforeInstances = invokeBeforeEachWithEnclosingWalk(context);
         // Store the successfully-invoked set so afterEach knows which fields to clean up. JUnit fires afterEach
         // unconditionally even when beforeEach threw, so afterEach must not touch fields whose before() never ran.
         ExtensionContextUtil.putBeforeInstanceList(context, successfulBeforeInstances);
@@ -156,7 +147,7 @@ public class DropwizardExtensionsSupport
 
     @Override
     public void afterEach(ExtensionContext context) throws Exception {
-        if (isPerClass(context)) {
+        if (isDeclaredPerClass(context)) {
             return;
         }
         final List<InstanceAndField> successfulBeforeInstances = ExtensionContextUtil.getBeforeInstancesList(context);
@@ -174,21 +165,20 @@ public class DropwizardExtensionsSupport
     // invokeBeforeEachWithEnclosingWalk: walks the enclosing-instance chain because JUnit fires beforeEach only at
     // the innermost test context; outer classes' non-static fields would otherwise be missed on nested tests.
     //
-    // invokeBeforeAll: no walk - JUnit fires beforeAll separately for each class-level in a nested-class tree, so
-    // walking would double-fire.
+    // invokeBeforeAll: fires before() on each field in a caller-supplied list against a single instance (or null for
+    // statics). The beforeAll() callback itself decides whether to walk the enclosing-instance chain; this helper
+    // does not. Callers are responsible for ensuring the same (instance, field) pair isn't fired twice.
     //
     // invokeAfter: shared teardown used by both afterAll and afterEach. Iterates the caller-supplied list and
     // aggregates any thrown exceptions (best-effort cleanup).
     // ---------------------------------------------------------------------------------------------------
 
-    private List<InstanceAndField> invokeBeforeEachWithEnclosingWalk(Object testInstance, ExtensionContext context)
-        throws Exception {
-        List<Object> instancesOutermostFirst = enclosingInstanceChainOutermostFirst(testInstance);
+    private List<InstanceAndField> invokeBeforeEachWithEnclosingWalk(ExtensionContext context) throws Exception {
         List<InstanceAndField> successfulBeforeInstances = new ArrayList<>();
-        for (Object instance : instancesOutermostFirst) {
-            // Skip instances whose class is PER_CLASS - their non-static fields were already fired at that class's
-            // beforeAll and would be double-fired here.
-            if (isPerClass(instance.getClass(), context)) {
+        for (Object instance : context.getRequiredTestInstances().getAllInstances()) {
+            // Skip instances whose declared class lifecycle is PER_CLASS - their non-static fields were fired at that
+            // class's beforeAll and would be double-fired here.
+            if (isDeclaredPerClass(context, instance.getClass())) {
                 continue;
             }
             List<Field> fields = collectInstanceFields(instance.getClass());
@@ -313,40 +303,6 @@ public class DropwizardExtensionsSupport
         return order != null ? order.value() : Order.DEFAULT;
     }
 
-    // Returns the enclosing-instance chain starting from the outermost enclosing instance, ending with the
-    // provided testInstance (innermost). Never null; always contains at least testInstance.
-    private static List<Object> enclosingInstanceChainOutermostFirst(Object testInstance) {
-        List<Object> chain = new ArrayList<>();
-        Object current = testInstance;
-        while (current != null) {
-            chain.add(current);
-            current = getEnclosingInstance(current);
-        }
-        Collections.reverse(chain);
-        return chain;
-    }
-
-    @Nullable
-    private static Object getEnclosingInstance(Object o) {
-        Class<?> innerClass = o.getClass();
-        if (innerClass.getEnclosingClass() == null) {
-            return null;
-        }
-        // javac emits a synthetic field named this$N holding the enclosing-instance reference. The N reflects the
-        // class's nesting depth for name-mangling; only one such field exists per class. If none exists (e.g. static
-        // nested), the chain ends here.
-        Field enclosingRef = Arrays.stream(innerClass.getDeclaredFields())
-            .filter(f -> f.isSynthetic() && f.getName().startsWith("this$"))
-            .findFirst()
-            .orElse(null);
-        if (enclosingRef == null) {
-            return null;
-        }
-        return ReflectionSupport.tryToReadFieldValue(enclosingRef, o)
-            .getOrThrow(e -> new IllegalStateException(
-                "Failed to read enclosing-instance field " + enclosingRef, e));
-    }
-
     private static DropwizardExtension getDropwizardExtension(Field member, @Nullable Object o) {
         return ReflectionSupport.tryToReadFieldValue(member, o)
             .andThenTry(DropwizardExtension.class::cast)
@@ -358,17 +314,22 @@ public class DropwizardExtensionsSupport
     // Miscellaneous helpers.
     // ---------------------------------------------------------------------------------------------------
 
-    private static boolean isPerClass(ExtensionContext context) {
+    private static boolean isDeclaredPerClass(ExtensionContext context) {
         return context.getTestInstanceLifecycle()
             .filter(l -> l == TestInstance.Lifecycle.PER_CLASS)
             .isPresent();
     }
 
-    // Whether the given class was recorded as PER_CLASS during its beforeAll. If no entry exists, beforeAll never
-    // fired for this class - which means no non-static fields were fired at beforeAll and therefore the class cannot
-    // be participating in PER_CLASS field lifecycle.
-    private static boolean isPerClass(Class<?> clazz, ExtensionContext context) {
-        return Boolean.TRUE.equals(ExtensionContextUtil.getClassLifecycle(context, clazz));
+    // Whether {@code clazz} declares PER_CLASS lifecycle, as reported by JUnit. Walks the current context and its
+    // parent chain to find the context whose test class matches; returns false if no such context exists (that class
+    // has no beforeAll context on the stack, so cannot have fired any non-static fields at its own beforeAll).
+    private static boolean isDeclaredPerClass(ExtensionContext context, Class<?> clazz) {
+        for (ExtensionContext c = context; c != null; c = c.getParent().orElse(null)) {
+            if (c.getTestClass().orElse(null) == clazz) {
+                return isDeclaredPerClass(c);
+            }
+        }
+        return false;
     }
 
     private static <T> List<T> copyAndReverse(List<T> in) {
