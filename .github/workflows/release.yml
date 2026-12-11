@@ -9,12 +9,21 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # JReleaser's GitHub token: releases and release notes (contents),
+    # the release milestone and the issues it lists (issues, pull-requests),
+    # the Announcements discussion (discussions)
+    permissions:
+      contents: write
+      discussions: write
+      issues: write
+      pull-requests: write
     env:
       JAVA_OPTS: -XX:+TieredCompilation -XX:TieredStopAtLevel=1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up JDK
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
