@@ -63,6 +63,15 @@ public class DualSessionFactory implements SessionFactory {
         return factory;
     }
 
+    /** Activates the given session factory on this thread, used to put back the factory that was
+     *  active before a nested unit of work called {@link #prepare(boolean)}.
+     *
+     * @param factory the session factory to activate
+     */
+    public void restore(final SessionFactory factory) {
+        current.set(factory);
+    }
+
     public SessionFactory current() { return current.get(); }
 
     @Override
