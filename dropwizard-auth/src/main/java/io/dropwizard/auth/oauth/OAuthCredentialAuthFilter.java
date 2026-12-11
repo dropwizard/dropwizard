@@ -16,11 +16,14 @@ import java.security.Principal;
 public class OAuthCredentialAuthFilter<P extends Principal> extends AuthFilter<String, P> {
 
     /**
-     * Query parameter used to pass Bearer token
+     * Query parameter used to pass Bearer token. Only consulted when
+     * {@link Builder#setAcceptTokenInQueryParameter(boolean)} has enabled it.
      *
      * @see <a href="https://tools.ietf.org/html/rfc6750#section-2.3">The OAuth 2.0 Authorization Framework: Bearer Token Usage</a>
      */
     public static final String OAUTH_ACCESS_TOKEN_PARAM = "access_token";
+
+    private boolean acceptTokenInQueryParameter;
 
     private OAuthCredentialAuthFilter() {
     }
@@ -29,8 +32,11 @@ public class OAuthCredentialAuthFilter<P extends Principal> extends AuthFilter<S
     public void filter(final ContainerRequestContext requestContext) throws IOException {
         String credentials = getCredentials(requestContext.getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
 
-        // If Authorization header is not used, check query parameter where token can be passed as well
-        if (credentials == null) {
+        // A token in the query string is written verbatim to the request log, sent on in Referer headers
+        // and kept in browser history and proxy logs, so RFC 6750 section 2.3 restricts the query
+        // parameter to clients that cannot use the Authorization header. Read it only when the
+        // application has asked for it.
+        if (credentials == null && acceptTokenInQueryParameter) {
             credentials = requestContext.getUriInfo().getQueryParameters().getFirst(OAUTH_ACCESS_TOKEN_PARAM);
         }
 
@@ -73,9 +79,31 @@ public class OAuthCredentialAuthFilter<P extends Principal> extends AuthFilter<S
     public static class Builder<P extends Principal>
             extends AuthFilterBuilder<String, P, OAuthCredentialAuthFilter<P>> {
 
+        private boolean acceptTokenInQueryParameter;
+
+        /**
+         * Allows the bearer token to be read from the
+         * {@value OAuthCredentialAuthFilter#OAUTH_ACCESS_TOKEN_PARAM} query parameter when the
+         * {@code Authorization} header is absent. Disabled by default, because a token in the request URI is
+         * recorded by the request log and leaks through {@code Referer} headers, browser history and proxy logs.
+         *
+         * <p>Call this before the inherited setters, which return the base builder type.</p>
+         *
+         * @param acceptTokenInQueryParameter whether to accept the token as a query parameter
+         * @return the current builder
+         * @see <a href="https://tools.ietf.org/html/rfc6750#section-2.3">RFC 6750: URI Query Parameter</a>
+         * @since 5.0.3
+         */
+        public Builder<P> setAcceptTokenInQueryParameter(boolean acceptTokenInQueryParameter) {
+            this.acceptTokenInQueryParameter = acceptTokenInQueryParameter;
+            return this;
+        }
+
         @Override
         protected OAuthCredentialAuthFilter<P> newInstance() {
-            return new OAuthCredentialAuthFilter<>();
+            final OAuthCredentialAuthFilter<P> filter = new OAuthCredentialAuthFilter<>();
+            filter.acceptTokenInQueryParameter = acceptTokenInQueryParameter;
+            return filter;
         }
     }
 }
