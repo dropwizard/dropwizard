@@ -1,6 +1,7 @@
 package io.dropwizard.request.logging.layout;
 
 import ch.qos.logback.access.common.spi.AccessEvent;
+import ch.qos.logback.access.common.spi.IAccessEvent;
 import ch.qos.logback.access.common.spi.ServerAdapter;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.core.Context;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class LogbackAccessRequestLayoutTest {
     private final Context context = mock(LoggerContext.class);
@@ -57,6 +59,29 @@ class LogbackAccessRequestLayoutTest {
                 .hasEntrySatisfying(patternKey, supplier -> assertThat(supplier.get()).isInstanceOf(SafeRequestParameterConverter.class));
 
         verify(accessEvent).getRequestParameterMap();
+    }
+
+    @Test
+    void clientSuppliedValuesCannotForgeLogFieldsOrRecords() {
+        final String forgedFields = "curl/8.1.2\" 500 0 \"-\" \"forged";
+        final String forgedRecord = "alice\n1.2.3.4 - root [11/Dec/2026:00:00:00 +0000] \"GET /admin HTTP/1.1\" 200 0";
+
+        IAccessEvent accessEvent = mock(IAccessEvent.class);
+        when(accessEvent.getRemoteHost()).thenReturn("1.2.3.4");
+        when(accessEvent.getRemoteUser()).thenReturn(forgedRecord);
+        when(accessEvent.getRequestURL()).thenReturn("GET /index.html HTTP/1.1");
+        when(accessEvent.getRequestHeader("Referer")).thenReturn("-");
+        when(accessEvent.getRequestHeader("User-Agent")).thenReturn(forgedFields);
+
+        layout.start();
+        final String line = layout.doLayout(accessEvent);
+
+        assertThat(line)
+            .doesNotContain(forgedFields)
+            .doesNotContain(forgedRecord)
+            .contains("\"curl/8.1.2\\\" 500 0 \\\"-\\\" \\\"forged\"")
+            .contains("alice\\n1.2.3.4 - root ");
+        assertThat(line.lines()).hasSize(1);
     }
 
 }
