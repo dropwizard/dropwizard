@@ -53,6 +53,20 @@ public class UnitOfWorkAspect {
     @Nullable
     private SessionFactory sessionFactory;
 
+    // the session factory the session is bound under. For a DualSessionFactory this is the
+    // primary or the reader factory, not the wrapper, because ManagedSessionContext binds a
+    // session under its own session factory.
+    @Nullable
+    private SessionFactory boundSessionFactory;
+
+    // a DualSessionFactory replaces the factory that is active on this thread, so remember the
+    // one that was active before, to put it back when this unit of work finishes.
+    @Nullable
+    private DualSessionFactory dualSessionFactory;
+
+    @Nullable
+    private SessionFactory factoryBeforePrepare;
+
     // was the session created by this aspect?
     private boolean sessionCreated;
     // do we manage the transaction or did we join an existing one?
@@ -76,12 +90,15 @@ public class UnitOfWorkAspect {
         }
 
         if (sessionFactory instanceof DualSessionFactory dualSessionFactory) {
-            dualSessionFactory.prepare(unitOfWork.readOnly());
+            this.dualSessionFactory = dualSessionFactory;
+            this.factoryBeforePrepare = dualSessionFactory.current();
+            sessionFactory = dualSessionFactory.prepare(unitOfWork.readOnly());
         }
+        boundSessionFactory = sessionFactory;
 
         Session existingSession = null;
-        if(ManagedSessionContext.hasBind(sessionFactory)) {
-            existingSession = sessionFactory.getCurrentSession();
+        if(ManagedSessionContext.hasBind(boundSessionFactory)) {
+            existingSession = boundSessionFactory.getCurrentSession();
         }
 
         if(existingSession != null) {
@@ -90,14 +107,15 @@ public class UnitOfWorkAspect {
             validateSession();
         } else {
             sessionCreated = true;
-            session = sessionFactory.openSession();
+            session = boundSessionFactory.openSession();
             try {
                 configureSession();
                 ManagedSessionContext.bind(session);
             } catch (Throwable th) {
                 session.close();
                 session = null;
-                ManagedSessionContext.unbind(sessionFactory);
+                ManagedSessionContext.unbind(boundSessionFactory);
+                restoreDualSessionFactory();
                 throw th;
             }
         }
@@ -138,10 +156,19 @@ public class UnitOfWorkAspect {
             }
         } finally {
             session = null;
-            if(sessionCreated) {
-                ManagedSessionContext.unbind(sessionFactory);
+            if(sessionCreated && boundSessionFactory != null) {
+                ManagedSessionContext.unbind(boundSessionFactory);
             }
+            restoreDualSessionFactory();
         }
+    }
+
+    private void restoreDualSessionFactory() {
+        if (dualSessionFactory != null && factoryBeforePrepare != null) {
+            dualSessionFactory.restore(factoryBeforePrepare);
+        }
+        dualSessionFactory = null;
+        factoryBeforePrepare = null;
     }
 
     protected void configureSession() {
