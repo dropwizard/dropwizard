@@ -19,3 +19,8 @@ org.eclipse.jetty.*             = \
                                   0xB59B67FD7904984367F931800818D9D68FB67BAC, \
                                   0xF254B35617DC255D9344BCFA873A8E86B4372146, \
                                   0x716EE302674CDBB2E660E1B44DB5EA09F2E3C800
+
+# New conscrypt builds (2.8.0 - 2.10.0) are published by new person: https://github.com/inorick
+org.conscrypt                   = \
+                                  0x1597AB231B7ADD7E14B1D9C43F00DB67AE236E2E, \
+                                  0x3EC80CAD1A3D50AFBBEFC136C2B98E64C61147AC
