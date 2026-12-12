@@ -14,6 +14,8 @@ import io.dropwizard.core.Configuration;
 import io.dropwizard.core.setup.Environment;
 import io.dropwizard.testing.junit5.DropwizardAppExtension;
 import io.dropwizard.testing.junit5.DropwizardExtensionsSupport;
+import jakarta.annotation.security.DenyAll;
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.GET;
@@ -91,6 +93,26 @@ public class AuthIntegrationTest {
                                    @Context HttpServletRequest httpServletRequest,
                                    @Context SecurityContext securityContext) {
             return describeIdentity(Optional.of(principal), httpServletRequest, securityContext);
+        }
+
+        @GET
+        @Path("/open")
+        public String getOpen() {
+            return "open";
+        }
+
+        @GET
+        @Path("/permit-all")
+        @PermitAll
+        public String getPermitAll(@Context SecurityContext securityContext) {
+            return securityContext.getUserPrincipal() == null ? "anonymous" : securityContext.getUserPrincipal().getName();
+        }
+
+        @GET
+        @Path("/deny-all")
+        @DenyAll
+        public String getDenyAll() {
+            return "reachable";
         }
 
         @GET
@@ -217,6 +239,36 @@ public class AuthIntegrationTest {
         try (Response response = request("optional").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.readEntity(String.class)).isEqualTo("anonymous");
+        }
+    }
+
+    @Test
+    void allowsAnonymousAccessToMethodWithoutAuthOrSecurityAnnotation() {
+        try (Response response = request("open").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.readEntity(String.class)).isEqualTo("open");
+        }
+    }
+
+    @Test
+    void propagatesThePrincipalToPermitAllMethod() {
+        try (Response response = authenticatedRequest("permit-all", USER_CREDENTIALS).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.readEntity(String.class)).isEqualTo("user");
+        }
+    }
+
+    @Test
+    void challengesAnonymousAccessToDenyAllMethod() {
+        try (Response response = request("deny-all").get()) {
+            assertUnauthorized(response);
+        }
+    }
+
+    @Test
+    void rejectsAuthenticatedAccessToDenyAllMethod() {
+        try (Response response = authenticatedRequest("deny-all", ADMIN_CREDENTIALS).get()) {
+            assertThat(response.getStatus()).isEqualTo(403);
         }
     }
 
