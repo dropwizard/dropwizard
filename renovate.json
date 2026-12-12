@@ -1,7 +1,6 @@
 {
   "extends": [
     "config:recommended",
-    "helpers:pinGitHubActionDigests",
     ":automergePatch",
     ":automergePr",
     ":automergeRequireAllStatusChecks",
