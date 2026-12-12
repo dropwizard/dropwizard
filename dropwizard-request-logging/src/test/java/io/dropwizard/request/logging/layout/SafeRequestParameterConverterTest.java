@@ -63,4 +63,20 @@ class SafeRequestParameterConverterTest {
         assertThat(safeRequestParameterConverter.convert(accessEvent))
             .isEqualTo("[Alice, Bob]");
     }
+
+    @Test
+    void testConvertParameterWithALineBreak() {
+        Mockito.when(httpServletRequest.getParameterValues("name"))
+                .thenReturn(new String[]{"Alice\r\n1.2.3.4 - root [11/Dec/2026:00:00:00 +0000]"});
+        Mockito.when(httpServletRequest.getParameterNames())
+                .thenReturn(Collections.enumeration(Collections.singleton("name")));
+
+        // Invoked by AccessEvent#prepareForDeferredProcessing
+        accessEvent.buildRequestParameterMap();
+        // Jetty recycled the request
+        Mockito.reset(httpServletRequest);
+
+        assertThat(safeRequestParameterConverter.convert(accessEvent))
+            .isEqualTo("Alice\\r\\n1.2.3.4 - root [11/Dec/2026:00:00:00 +0000]");
+    }
 }
