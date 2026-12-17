@@ -73,13 +73,6 @@ public class LogbackClassicRequestLogFactory implements RequestLogFactory<Reques
         protected Map<String,Supplier<DynamicConverter>> getDefaultConverterSupplierMap() {
             return Collections.emptyMap();
         }
-
-        @Override
-        @Deprecated
-        @SuppressWarnings("InlineMeSuggester")
-        public Map<String, String> getDefaultConverterMap() {
-            return Collections.emptyMap();
-        }
     }
 
     @NotNull

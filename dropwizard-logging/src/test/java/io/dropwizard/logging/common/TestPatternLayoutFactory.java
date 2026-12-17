@@ -37,12 +37,5 @@ public class TestPatternLayoutFactory implements DiscoverableLayoutFactory<ILogg
         protected Map<String,Supplier<DynamicConverter>> getDefaultConverterSupplierMap() {
             return Collections.emptyMap();
         }
-
-        @Override
-        @Deprecated
-        @SuppressWarnings("InlineMeSuggester")
-        public Map<String, String> getDefaultConverterMap() {
-            return Collections.emptyMap();
-        }
     }
 }
