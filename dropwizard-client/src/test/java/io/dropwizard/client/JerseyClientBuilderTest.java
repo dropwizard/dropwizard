@@ -8,6 +8,7 @@ import io.dropwizard.core.setup.Environment;
 import io.dropwizard.jersey.gzip.ConfiguredGZipEncoder;
 import io.dropwizard.jersey.gzip.GZipDecoder;
 import io.dropwizard.jersey.validation.Validators;
+import io.dropwizard.lifecycle.Managed;
 import io.dropwizard.lifecycle.setup.ExecutorServiceBuilder;
 import io.dropwizard.lifecycle.setup.LifecycleEnvironment;
 import jakarta.validation.Validator;
@@ -22,9 +23,11 @@ import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.HttpRequestRetryStrategy;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.auth.CredentialsStore;
+import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.entity.GzipCompressingEntity;
 import org.apache.hc.client5.http.impl.DefaultHttpRequestRetryStrategy;
 import org.apache.hc.client5.http.impl.auth.SystemDefaultCredentialsProvider;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.routing.SystemDefaultRoutePlanner;
 import org.apache.hc.client5.http.routing.HttpRoutePlanner;
 import org.apache.hc.client5.http.socket.ConnectionSocketFactory;
@@ -45,6 +48,7 @@ import org.glassfish.jersey.client.spi.ConnectorProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
@@ -69,6 +73,7 @@ import java.util.concurrent.Executors;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -91,6 +96,8 @@ class JerseyClientBuilderTest {
         when(environment.lifecycle()).thenReturn(lifecycleEnvironment);
         when(environment.getObjectMapper()).thenReturn(objectMapper);
         when(environment.getValidator()).thenReturn(validator);
+        when(apacheHttpClientBuilder.buildWithDefaultRequestConfiguration(anyString()))
+            .thenReturn(new ConfiguredCloseableHttpClient(mock(), RequestConfig.DEFAULT));
         builder.setApacheHttpClientBuilder(apacheHttpClientBuilder);
     }
 
@@ -120,6 +127,20 @@ class JerseyClientBuilderTest {
         assertThatIllegalStateException()
             .isThrownBy(() -> configuredBuilder.build("test"))
             .withMessage("Must have either an environment or both an executor service and an object mapper");
+    }
+
+    @Test
+    void closesTheApacheClientWhenTheEnvironmentStops() throws Exception {
+        final CloseableHttpClient apacheClient = mock();
+        when(apacheHttpClientBuilder.buildWithDefaultRequestConfiguration("test"))
+            .thenReturn(new ConfiguredCloseableHttpClient(apacheClient, RequestConfig.DEFAULT));
+        final ArgumentCaptor<Managed> managed = ArgumentCaptor.forClass(Managed.class);
+
+        builder.using(environment).using(executorService, objectMapper).build("test");
+        verify(lifecycleEnvironment).manage(managed.capture());
+        managed.getValue().stop();
+
+        verify(apacheClient).close();
     }
 
     @Test
