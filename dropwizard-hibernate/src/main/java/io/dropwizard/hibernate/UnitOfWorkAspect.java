@@ -58,6 +58,14 @@ public class UnitOfWorkAspect {
     // do we manage the transaction or did we join an existing one?
     private boolean transactionStarted;
 
+    // The DualSessionFactory in use and the factory that was active before
+    // prepare(readOnly) switched it, so it can be restored when this aspect finishes.
+    @Nullable
+    private DualSessionFactory dualSessionFactory;
+
+    @Nullable
+    private SessionFactory previousFactory;
+
     public void beforeStart(@Nullable UnitOfWork unitOfWork) {
         if (unitOfWork == null) {
             return;
@@ -75,8 +83,12 @@ public class UnitOfWorkAspect {
             }
         }
 
-        if (sessionFactory instanceof DualSessionFactory dualSessionFactory) {
-            dualSessionFactory.prepare(unitOfWork.readOnly());
+        if (sessionFactory instanceof DualSessionFactory dual) {
+            dualSessionFactory = dual;
+            previousFactory = dual.current();
+            // Bindings are kept under the session's own factory (primary or reader),
+            // so the rest of this aspect must use that factory, not the wrapper.
+            sessionFactory = dual.prepare(unitOfWork.readOnly());
         }
 
         Session existingSession = null;
@@ -98,6 +110,7 @@ public class UnitOfWorkAspect {
                 session.close();
                 session = null;
                 ManagedSessionContext.unbind(sessionFactory);
+                restoreDualFactory();
                 throw th;
             }
         }
@@ -141,6 +154,13 @@ public class UnitOfWorkAspect {
             if(sessionCreated) {
                 ManagedSessionContext.unbind(sessionFactory);
             }
+            restoreDualFactory();
+        }
+    }
+
+    private void restoreDualFactory() {
+        if (dualSessionFactory != null && previousFactory != null) {
+            dualSessionFactory.restore(previousFactory);
         }
     }
 
