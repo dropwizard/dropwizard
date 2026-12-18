@@ -65,6 +65,14 @@ public class DualSessionFactory implements SessionFactory {
 
     public SessionFactory current() { return current.get(); }
 
+    /** Restores the factory that was active before a nested unit of work switched it.
+     *
+     * @param factory the session factory to make active again
+     */
+    public void restore(final SessionFactory factory) {
+        current.set(factory);
+    }
+
     @Override
     public EntityManager createEntityManager() { return current().createEntityManager(); }
 
