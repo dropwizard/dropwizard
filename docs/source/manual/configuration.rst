@@ -528,9 +528,11 @@ For this connector to work with ALPN protocol you need to either:
 .. __: http://www.eclipse.org/jetty/documentation/current/alpn-chapter.html
 
 Note that your JVM also must provide ``TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`` cipher. The specification states__
-that HTTP/2 deployments must support it to avoid handshake failures. It's the single supported cipher in HTTP/2
-connector by default. In case you want to support more strong ciphers, you should specify them in the
-``supportedCipherSuites`` parameter along with ``TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256``.
+that HTTP/2 deployments must support it to avoid handshake failures. By default the HTTP/2 connector supports it
+along with ``TLS_AES_128_GCM_SHA256``, the suite TLS 1.3 requires. In case you want to support more strong ciphers,
+you should specify them in the ``supportedCipherSuites`` parameter along with
+``TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256``, which stays mandatory unless ``supportedProtocols`` is restricted to
+``TLSv1.3``.
 
 .. __: http://http2.github.io/http2-spec/index.html#rfc.section.9.2.2
 
