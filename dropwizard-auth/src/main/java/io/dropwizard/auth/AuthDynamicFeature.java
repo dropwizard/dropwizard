@@ -54,6 +54,10 @@ public class AuthDynamicFeature implements Feature, DynamicFeature {
         final Annotation[][] parameterAnnotations = am.getParameterAnnotations();
         final Class<?>[] parameterTypes = am.getParameterTypes();
 
+        // A class-level @DenyAll denies every method that carries no authorization annotation of its own.
+        final boolean deniedByClass =
+            DenyAllFilter.registerIfDeniedByClass(context, resourceInfo.getResourceClass(), am);
+
         // First, check for any @Auth annotations on the method.
         for (int i = 0; i < parameterAnnotations.length; i++) {
             if (containsAuthAnnotation(parameterAnnotations[i])) {
@@ -68,13 +72,12 @@ public class AuthDynamicFeature implements Feature, DynamicFeature {
         }
 
         // Second, check for any authorization annotations on the class or method.
-        // Note that @DenyAll shouldn't be attached to classes.
         final boolean annotationOnClass = (resourceInfo.getResourceClass().getAnnotation(RolesAllowed.class) != null) ||
             (resourceInfo.getResourceClass().getAnnotation(PermitAll.class) != null);
         final boolean annotationOnMethod = am.isAnnotationPresent(RolesAllowed.class) || am.isAnnotationPresent(DenyAll.class) ||
             am.isAnnotationPresent(PermitAll.class);
 
-        if (annotationOnClass || annotationOnMethod) {
+        if (annotationOnClass || annotationOnMethod || deniedByClass) {
             registerAuthFilter(context);
         }
     }
