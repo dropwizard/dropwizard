@@ -43,10 +43,11 @@ public class NonProxyListProxyRoutePlanner extends DefaultProxyRoutePlanner {
 
         final List<Pattern> patterns = new ArrayList<>(nonProxyHosts.size());
         for (String nonProxyHost : nonProxyHosts) {
-            // Quotes the literal parts and replaces a wildcard to a regular expression
+            // Quotes the literal parts and replaces a wildcard to a regular expression.
+            // Host names are case-insensitive (RFC 4343), so the match is as well.
             patterns.add(Pattern.compile(Arrays.stream(WILDCARD.split(nonProxyHost, -1))
                     .map(Pattern::quote)
-                    .collect(Collectors.joining(REGEX_WILDCARD))));
+                    .collect(Collectors.joining(REGEX_WILDCARD)), Pattern.CASE_INSENSITIVE));
         }
         return Collections.unmodifiableList(patterns);
     }

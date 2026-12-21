@@ -49,4 +49,14 @@ class NonProxyListProxyRoutePlannerTest {
         assertThat(routePlanner.determineProxy(new HttpHost("192-168-52-94.dropwizard.io"), httpContext))
                 .isEqualTo(proxy);
     }
+
+    @Test
+    void testHostIsMatchedCaseInsensitively() throws Exception {
+        assertThat(routePlanner.determineProxy(new HttpHost("LocalHost"), httpContext)).isNull();
+        assertThat(routePlanner.determineProxy(new HttpHost("API.Example.COM"), httpContext)).isNull();
+
+        final NonProxyListProxyRoutePlanner upperCasePatterns = new NonProxyListProxyRoutePlanner(proxy,
+                Arrays.asList("*.Internal.Example.com"));
+        assertThat(upperCasePatterns.determineProxy(new HttpHost("db.internal.example.com"), httpContext)).isNull();
+    }
 }
