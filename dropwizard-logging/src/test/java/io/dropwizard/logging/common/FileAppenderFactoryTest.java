@@ -158,6 +158,19 @@ class FileAppenderFactoryTest {
     }
 
     @Test
+    void hasTotalSizeCapValidationWithoutPattern(@TempDir Path tempDir) {
+        FileAppenderFactory<?> fileAppenderFactory = new FileAppenderFactory<>();
+        fileAppenderFactory.setCurrentLogFilename(tempDir.resolve("logfile.log").toString());
+        fileAppenderFactory.setMaxFileSize(DataSize.kibibytes(1));
+        fileAppenderFactory.setTotalSizeCap(DataSize.kibibytes(10));
+        Collection<String> errors =
+                ConstraintViolations.format(validator.validate(fileAppenderFactory));
+        assertThat(errors)
+                .containsOnly("must have archivedLogFilenamePattern if archive is true",
+                        "when specifying maxFileSize, archivedLogFilenamePattern must contain %i");
+    }
+
+    @Test
     void testCurrentFileNameErrorWhenArchiveIsNotEnabled() {
         FileAppenderFactory<?> fileAppenderFactory = new FileAppenderFactory<>();
         fileAppenderFactory.setArchive(false);
