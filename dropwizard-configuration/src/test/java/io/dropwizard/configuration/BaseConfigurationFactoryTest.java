@@ -10,9 +10,12 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import org.assertj.core.api.ThrowableAssertAlternative;
 import org.assertj.core.data.MapEntry;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
@@ -115,6 +118,17 @@ public abstract class BaseConfigurationFactoryTest {
         @JsonProperty
         @Valid
         CaffeineSpec cacheBuilderSpec = CaffeineSpec.parse("initialCapacity=0,maximumSize=0");
+    }
+
+    static class ExampleWithNullDefaults {
+
+        @JsonProperty
+        @Nullable
+        ExampleServer server;
+
+        @JsonProperty
+        @Nullable
+        List<String> type;
     }
 
     static class NonInstantiableExample {
@@ -377,6 +391,44 @@ public abstract class BaseConfigurationFactoryTest {
             .satisfies(eg -> assertThat(eg.servers)
                 .satisfies(servers -> assertThat(servers).element(0).extracting(ExampleServer::getPort).isEqualTo(8090))
                 .satisfies(servers -> assertThat(servers).element(2).extracting(ExampleServer::getPort).isEqualTo(8092)));
+    }
+
+    @Test
+    void handleOverrideNullValuesOfDefaultConfiguration() throws Exception {
+        System.setProperty("dw.server.port", "8090");
+        System.setProperty("dw.type", "coder,wizard");
+
+        final ExampleWithNullDefaults example =
+            new YamlConfigurationFactory<>(ExampleWithNullDefaults.class, validator, Jackson.newObjectMapper(), "dw")
+                .build();
+
+        assertThat(example.server).isNotNull().extracting(ExampleServer::getPort).isEqualTo(8090);
+        assertThat(example.type).containsExactly("coder", "wizard");
+    }
+
+    @Test
+    void handleOverrideNullObjectInFile() throws Exception {
+        System.setProperty("dw.server.port", "8090");
+
+        final ExampleWithNullDefaults example = buildWithNullValues();
+
+        assertThat(example.server).isNotNull().extracting(ExampleServer::getPort).isEqualTo(8090);
+        assertThat(example.type).isNull();
+    }
+
+    @Test
+    void handleOverrideNullArrayInFile() throws Exception {
+        System.setProperty("dw.type", "coder,wizard");
+
+        final ExampleWithNullDefaults example = buildWithNullValues();
+
+        assertThat(example.server).isNull();
+        assertThat(example.type).containsExactly("coder", "wizard");
+    }
+
+    private ExampleWithNullDefaults buildWithNullValues() throws Exception {
+        return new YamlConfigurationFactory<>(ExampleWithNullDefaults.class, validator, Jackson.newObjectMapper(), "dw")
+            .build(path -> new ByteArrayInputStream("server:\ntype:\n".getBytes(StandardCharsets.UTF_8)), "config.yml");
     }
 
     @Test
