@@ -233,7 +233,7 @@ public abstract class BaseConfigurationFactory<T> implements ConfigurationFactor
                 }
             } else if (moreParts) {
                 child = obj.get(key);
-                if (child == null) {
+                if (child == null || child.isNull()) {
                     child = obj.objectNode();
                     obj.set(key, child);
                 }
@@ -246,13 +246,8 @@ public abstract class BaseConfigurationFactory<T> implements ConfigurationFactor
 
             if (!moreParts) {
                 if ((node.get(key) != null && node.get(key).isArray())
-                    || (node.get(key) == null && configurationMetadata.isCollectionOfStrings(name))) {
-                    ArrayNode arrayNode = (ArrayNode) obj.get(key);
-                    if (arrayNode == null) {
-                        arrayNode = obj.arrayNode();
-                        obj.set(key, arrayNode);
-                    }
-                    arrayNode.removeAll();
+                    || (!node.hasNonNull(key) && configurationMetadata.isCollectionOfStrings(name))) {
+                    final ArrayNode arrayNode = obj.putArray(key);
                     Arrays.stream(ESCAPED_COMMA_SPLIT_PATTERN.split(value))
                             .map(String::trim)
                             .map(val -> ESCAPED_COMMA_PATTERN.matcher(val).replaceAll(","))
