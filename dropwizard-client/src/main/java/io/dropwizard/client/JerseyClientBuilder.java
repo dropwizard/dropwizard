@@ -354,15 +354,22 @@ public class JerseyClientBuilder {
             apacheHttpClientBuilder.disableContentCompression(true);
         }
 
-        final Client client = org.glassfish.jersey.client.JerseyClientBuilder.createClient(buildConfig(name, threadPool, objectMapper, validator));
+        final ConfiguredCloseableHttpClient apacheHttpClient = connectorProvider == null
+                ? apacheHttpClientBuilder.buildWithDefaultRequestConfiguration(name)
+                : null;
+        final Client client = org.glassfish.jersey.client.JerseyClientBuilder.createClient(
+                buildConfig(name, threadPool, objectMapper, validator, apacheHttpClient));
         client.register(new JerseyIgnoreRequestUserAgentHeaderFilter());
 
         // Tie the client to server lifecycle
         if (environment != null) {
             environment.lifecycle().manage(new Managed() {
                 @Override
-                public void stop() {
+                public void stop() throws Exception {
                     client.close();
+                    if (apacheHttpClient != null && apacheHttpClient.getClient() != null) {
+                        apacheHttpClient.getClient().close();
+                    }
                 }
             });
         }
@@ -376,7 +383,8 @@ public class JerseyClientBuilder {
 
     private Configuration buildConfig(final String name, final ExecutorService threadPool,
                                       final ObjectMapper objectMapper,
-                                      final Validator validator) {
+                                      final Validator validator,
+                                      @Nullable final ConfiguredCloseableHttpClient apacheHttpClient) {
         final ClientConfig config = new ClientConfig();
 
         for (Object singleton : this.singletons) {
@@ -397,9 +405,8 @@ public class JerseyClientBuilder {
         config.register(new DropwizardExecutorProvider(threadPool));
 
         if (connectorProvider == null) {
-            final ConfiguredCloseableHttpClient apacheHttpClient =
-                    apacheHttpClientBuilder.buildWithDefaultRequestConfiguration(name);
-            config.connectorProvider((client, runtimeConfig) -> createDropwizardApacheConnector(apacheHttpClient));
+            final ConfiguredCloseableHttpClient configuredClient = requireNonNull(apacheHttpClient);
+            config.connectorProvider((client, runtimeConfig) -> createDropwizardApacheConnector(configuredClient));
         } else {
             config.connectorProvider(connectorProvider);
         }
