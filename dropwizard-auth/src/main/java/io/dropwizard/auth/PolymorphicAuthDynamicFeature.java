@@ -36,6 +36,9 @@ public class PolymorphicAuthDynamicFeature<T extends Principal> implements Featu
         final Class<?>[] parameterTypes = am.getParameterTypes();
         final Type[] parameterGenericTypes = am.getGenericParameterTypes();
 
+        // A class-level @DenyAll denies every method that carries no authorization annotation of its own.
+        DenyAllFilter.registerIfDeniedByClass(context, resourceInfo.getResourceClass(), am);
+
         for (int i = 0; i < parameterAnnotations.length; i++) {
             final Class<?> type = parameterTypes[i];
 
