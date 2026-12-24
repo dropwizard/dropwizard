@@ -21,8 +21,7 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.ScheduledExecutorScheduler;
 import org.eclipse.jetty.util.thread.ThreadPool;
 
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
 
 /**
  * Builds HTTP/2 over TLS (h2) connectors.
@@ -58,7 +57,11 @@ import java.util.Collections;
  */
 @JsonTypeName("h2")
 public class Http2ConnectorFactory extends HttpsConnectorFactory {
+    private static final String TLS_1_3 = "TLSv1.3";
+    private static final List<String> DEFAULT_SUPPORTED_PROTOCOLS = List.of(TLS_1_3, "TLSv1.2");
     private static final String HTTP2_DEFAULT_CIPHER = "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256";
+    // TLS 1.3 renamed its cipher suites, so the suite RFC 7540 mandates only ever matches a TLS 1.2 handshake.
+    private static final String TLS_1_3_DEFAULT_CIPHER = "TLS_AES_128_GCM_SHA256";
 
     @Min(100)
     @Max(Integer.MAX_VALUE)
@@ -92,7 +95,7 @@ public class Http2ConnectorFactory extends HttpsConnectorFactory {
     public Connector build(Server server, MetricRegistry metrics, String name, @Nullable ThreadPool threadPool) {
         // HTTP/2 requires that a server MUST support TLSv1.2 or higher and TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 cipher
         // See https://datatracker.ietf.org/doc/html/rfc7540#section-9.2
-        setSupportedProtocols(Arrays.asList("TLSv1.3", "TLSv1.2"));
+        checkSupportedProtocols();
         checkSupportedCipherSuites();
 
         // Setup connection factories
@@ -120,11 +123,22 @@ public class Http2ConnectorFactory extends HttpsConnectorFactory {
             alpn, http2, http1);
     }
 
+    void checkSupportedProtocols() {
+        if (getSupportedProtocols() == null) {
+            setSupportedProtocols(DEFAULT_SUPPORTED_PROTOCOLS);
+        }
+    }
+
     void checkSupportedCipherSuites() {
         if (getSupportedCipherSuites() == null) {
-            setSupportedCipherSuites(Collections.singletonList(HTTP2_DEFAULT_CIPHER));
-        } else if (!getSupportedCipherSuites().contains(HTTP2_DEFAULT_CIPHER)) {
+            setSupportedCipherSuites(List.of(TLS_1_3_DEFAULT_CIPHER, HTTP2_DEFAULT_CIPHER));
+        } else if (mayNegotiateTls12() && !getSupportedCipherSuites().contains(HTTP2_DEFAULT_CIPHER)) {
             throw new IllegalArgumentException("HTTP/2 server configuration must include cipher: " + HTTP2_DEFAULT_CIPHER);
         }
+    }
+
+    private boolean mayNegotiateTls12() {
+        final List<String> protocols = getSupportedProtocols();
+        return protocols == null || protocols.stream().anyMatch(protocol -> !TLS_1_3.equals(protocol));
     }
 }
