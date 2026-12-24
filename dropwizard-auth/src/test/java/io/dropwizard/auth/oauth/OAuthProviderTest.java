@@ -6,6 +6,7 @@ import io.dropwizard.auth.AuthResource;
 import io.dropwizard.auth.util.AuthUtil;
 import io.dropwizard.jersey.DropwizardResourceConfig;
 import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -28,12 +29,13 @@ class OAuthProviderTest extends AuthBaseTest<OAuthProviderTest.OAuthTestResource
     }
 
     @Test
-    void checksQueryStringAccessTokenIfAuthorizationHeaderMissing() {
-        assertThat(target("/test/profile")
+    void ignoresQueryStringAccessTokenByDefault() {
+        try (Response response = target("/test/profile")
             .queryParam(OAuthCredentialAuthFilter.OAUTH_ACCESS_TOKEN_PARAM, getOrdinaryGuyValidToken())
             .request()
-            .get(String.class))
-            .isEqualTo("'%s' has user privileges", ORDINARY_USER);
+            .get()) {
+            assertThat(response.getStatus()).isEqualTo(401);
+        }
     }
 
     @Override

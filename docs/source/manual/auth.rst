@@ -138,6 +138,15 @@ is not required.
         environment.jersey().register(new AuthValueFactoryProvider.Binder<>(User.class));
     }
 
+The filter reads the token from the ``Authorization`` header. `RFC 6750 section 2.3`_ also defines an
+``access_token`` query parameter, which Dropwizard ignores unless
+``setAcceptTokenInQueryParameter(true)`` is called on the builder, before the other setters. Enabling
+it puts the token in the request URI, where the request log records it and ``Referer`` headers,
+browser history and intermediate proxies can expose it, so only use it for clients that cannot send
+the header.
+
+.. _RFC 6750 section 2.3: https://tools.ietf.org/html/rfc6750#section-2.3
+
 .. _man-auth-chained:
 
 Chained Factories
