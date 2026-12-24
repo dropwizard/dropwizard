@@ -35,12 +35,14 @@ public class SafeRequestParameterConverter extends AccessConverter {
 
         // This call should be safe, because the request map is cached beforehand
         final String[] paramArray = accessEvent.getRequestParameterMap().get(key);
+        // Parameter values are percent-decoded, so unlike a header value they can hold a line break and end
+        // the log record early
         if (paramArray == null || paramArray.length == 0) {
             return "-";
         } else if (paramArray.length == 1) {
-            return paramArray[0];
+            return AccessLogEscaping.escape(paramArray[0]);
         } else {
-            return Arrays.toString(paramArray);
+            return AccessLogEscaping.escape(Arrays.toString(paramArray));
         }
     }
 }
