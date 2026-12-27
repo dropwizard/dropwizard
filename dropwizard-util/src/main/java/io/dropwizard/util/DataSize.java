@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 import java.io.Serializable;
+import java.math.BigInteger;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.SortedMap;
@@ -393,6 +394,15 @@ public class DataSize implements Comparable<DataSize>, Serializable {
             return Long.compare(count, other.count);
         }
 
-        return Long.compare(toBytes(), other.toBytes());
+        final long thisBytes = toBytes();
+        final long otherBytes = other.toBytes();
+        if (thisBytes != Long.MAX_VALUE && thisBytes != Long.MIN_VALUE
+                && otherBytes != Long.MAX_VALUE && otherBytes != Long.MIN_VALUE) {
+            return Long.compare(thisBytes, otherBytes);
+        }
+
+        // Either value may have saturated at the long bounds, so compare exact byte counts.
+        return BigInteger.valueOf(count).multiply(BigInteger.valueOf(unit.toBytes(1)))
+                .compareTo(BigInteger.valueOf(other.count).multiply(BigInteger.valueOf(other.unit.toBytes(1))));
     }
 }
