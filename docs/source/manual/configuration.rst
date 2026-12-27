@@ -102,6 +102,9 @@ GZip
 +---------------------------+---------------------+------------------------------------------------------------------------------------------------------+
 | deflateCompressionLevel   | -1                  | The compression level used for deflation(compression).                                               |
 +---------------------------+---------------------+------------------------------------------------------------------------------------------------------+
+| maxRequestDecompressSize  | 16MiB               | The largest a decompressed request body may be. A compressed request that expands past this is        |
+|                           |                     | answered with 413, so a small request cannot exhaust the heap.                                       |
++---------------------------+---------------------+------------------------------------------------------------------------------------------------------+
 | gzipCompatibleInflation   | true                | This option is unused and deprecated as compressed requests without header info are unsupported      |
 +---------------------------+---------------------+------------------------------------------------------------------------------------------------------+
 | syncFlush                 | false               | The flush mode. Set to true if the application wishes to stream (e.g. SSE) the data,                 |
