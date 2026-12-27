@@ -80,6 +80,12 @@ import static java.util.Objects.requireNonNull;
  *         <td>The compression level used for deflation(compression).</td>
  *     </tr>
  *     <tr>
+ *         <td>{@code maxRequestDecompressSize}</td>
+ *         <td>16MiB</td>
+ *         <td>The largest a decompressed request body may be. A compressed request that expands past this is answered
+ *             with 413, so a small request cannot exhaust the heap.</td>
+ *     </tr>
+ *     <tr>
  *         <td>{@code gzipCompatibleInflation}</td>
  *         <td>true</td>
  *         <td>This option is unused and deprecated as compressed requests without header info are unsupported</td>
@@ -114,6 +120,9 @@ public class GzipHandlerFactory {
     @Min(Deflater.DEFAULT_COMPRESSION)
     @Max(Deflater.BEST_COMPRESSION)
     private int deflateCompressionLevel = Deflater.DEFAULT_COMPRESSION;
+
+    @NotNull
+    private DataSize maxRequestDecompressSize = DataSize.mebibytes(16);
 
     private boolean syncFlush = false;
 
@@ -186,6 +195,16 @@ public class GzipHandlerFactory {
     }
 
     @JsonProperty
+    public DataSize getMaxRequestDecompressSize() {
+        return maxRequestDecompressSize;
+    }
+
+    @JsonProperty
+    public void setMaxRequestDecompressSize(DataSize size) {
+        this.maxRequestDecompressSize = requireNonNull(size);
+    }
+
+    @JsonProperty
     @Nullable
     public Set<String> getIncludedMethods() {
         return includedMethods;
@@ -242,7 +261,9 @@ public class GzipHandlerFactory {
 
     public GzipHandler build(@Nullable Handler handler) {
         final ZipExceptionHandlingGzipHandler gzipHandler = new ZipExceptionHandlingGzipHandler();
-        gzipHandler.setHandler(handler);
+        // below the gzip handler, so the limit counts the bytes a compressed request expands to
+        gzipHandler.setHandler(handler == null ? null
+                : new DecompressionLimitHandler(handler, maxRequestDecompressSize.toBytes()));
         gzipHandler.setMinGzipSize((int) minimumEntitySize.toBytes());
         gzipHandler.setInflateBufferSize((int) bufferSize.toBytes());
         gzipHandler.setDeflaterPool(new DeflaterPool(CompressionPool.DEFAULT_CAPACITY, deflateCompressionLevel, true));
