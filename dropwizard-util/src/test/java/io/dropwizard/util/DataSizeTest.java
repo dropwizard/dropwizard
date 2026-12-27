@@ -602,6 +602,41 @@ class DataSizeTest {
     }
 
     @Test
+    void comparesSizesWhoseByteCountOverflowsLong() {
+        // All three exceed Long.MAX_VALUE bytes so toBytes() saturates to Long.MAX_VALUE
+        final DataSize tenThousandPb = DataSize.petabytes(10_000);
+        final DataSize elevenThousandPb = DataSize.petabytes(11_000);
+        final DataSize tenThousandPib = DataSize.pebibytes(10_000);
+
+        assertThat(tenThousandPb).isLessThan(elevenThousandPb);
+        assertThat(elevenThousandPb).isLessThan(tenThousandPib);
+        assertThat(tenThousandPb).isLessThan(tenThousandPib);
+        assertThat(tenThousandPib).isGreaterThan(elevenThousandPb);
+        assertThat(tenThousandPib).isGreaterThan(tenThousandPb);
+
+        // Exact Long.MAX_VALUE boundary vs overflowing kilobytes
+        assertThat(DataSize.bytes(Long.MAX_VALUE)).isLessThan(DataSize.kilobytes(9_223_372_036_854_776L));
+        assertThat(DataSize.bytes(Long.MAX_VALUE)).isGreaterThan(DataSize.kilobytes(9_223_372_036_854_775L));
+
+        // Exact Long.MIN_VALUE equals -8192 PiB and is greater than -8193 PiB
+        assertThat(DataSize.bytes(Long.MIN_VALUE)).isEqualByComparingTo(DataSize.pebibytes(-8192));
+        assertThat(DataSize.bytes(Long.MIN_VALUE)).isGreaterThan(DataSize.pebibytes(-8193));
+
+        // Negative overflow ordering
+        final DataSize negTenThousandPb = DataSize.petabytes(-10_000);
+        final DataSize negElevenThousandPb = DataSize.petabytes(-11_000);
+        final DataSize negTenThousandPib = DataSize.pebibytes(-10_000);
+
+        assertThat(negTenThousandPib).isLessThan(negElevenThousandPb);
+        assertThat(negElevenThousandPb).isLessThan(negTenThousandPb);
+        assertThat(negTenThousandPib).isLessThan(negTenThousandPb);
+
+        // Extreme values with different units
+        assertThat(DataSize.petabytes(Long.MAX_VALUE)).isLessThan(DataSize.pebibytes(Long.MAX_VALUE));
+        assertThat(DataSize.pebibytes(Long.MIN_VALUE)).isLessThan(DataSize.petabytes(Long.MIN_VALUE));
+    }
+
+    @Test
     void serializesCorrectlyWithJackson() throws IOException {
         final ObjectMapper mapper = new ObjectMapper();
 
