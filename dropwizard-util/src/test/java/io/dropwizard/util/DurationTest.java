@@ -152,6 +152,18 @@ class DurationTest {
     }
 
     @Test
+    void parseDurationCaseInsensitively() {
+        assertThat(Duration.parse("5 Seconds"))
+            .isEqualTo(Duration.seconds(5));
+        assertThat(Duration.parse("5 MINUTES"))
+            .isEqualTo(Duration.minutes(5));
+        assertThat(Duration.parse("5 Ms"))
+            .isEqualTo(Duration.milliseconds(5));
+        assertThat(Duration.parse("1 Day"))
+            .isEqualTo(Duration.days(1));
+    }
+
+    @Test
     void parseDurationWithWhiteSpaces() {
         assertThat(Duration.parse("5   seconds"))
             .isEqualTo(Duration.seconds(5));
