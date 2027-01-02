@@ -41,7 +41,8 @@ class State {
 
     void success() {
         if (healthy.get()) {
-            // already healthy, do nothing
+            // already healthy, but a success ends any run of consecutive failures
+            resetCount();
             return;
         }
         LOGGER.trace("health check received a successful result: name={} current={}", name, healthy);
@@ -51,7 +52,8 @@ class State {
 
     void failure() {
         if (!healthy.get()) {
-            // already unhealthy, do nothing
+            // already unhealthy, but a failure ends any run of consecutive successes
+            resetCount();
             return;
         }
         LOGGER.trace("health check received a failed result: name={} current={}", name, healthy);

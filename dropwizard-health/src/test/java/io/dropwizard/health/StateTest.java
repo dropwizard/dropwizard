@@ -129,6 +129,47 @@ class StateTest {
     }
 
     @Test
+    void nonConsecutiveFailuresShouldNotChangeStateToUnhealthy() {
+        final State state = new State(NAME, 3, 1, true, listener);
+
+        state.failure();
+        state.success();
+        state.failure();
+        state.success();
+        state.failure();
+
+        assertThat(didStateChange).isFalse();
+        assertThat(state.getHealthy()).isTrue();
+    }
+
+    @Test
+    void nonConsecutiveSuccessesShouldNotChangeStateToHealthy() {
+        final State state = new State(NAME, 1, 2, false, listener);
+
+        state.success();
+        state.failure();
+        state.success();
+
+        assertThat(didStateChange).isFalse();
+        assertThat(state.getHealthy()).isFalse();
+    }
+
+    @Test
+    void consecutiveFailuresAfterASuccessShouldChangeStateToUnhealthy() {
+        final State state = new State(NAME, 2, 1, true, listener);
+
+        state.failure();
+        state.success();
+        state.failure();
+        assertThat(state.getHealthy()).isTrue();
+
+        state.failure();
+
+        assertThat(didStateChange).isTrue();
+        assertThat(state.getHealthy()).isFalse();
+    }
+
+    @Test
     void dependencyFailingThenRecoveringTriggersStateChangeEventsCorrectly() {
         // given
         final State state = new State(NAME, 3, 2, true, listenerMock);
